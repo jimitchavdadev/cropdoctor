@@ -1,0 +1,1 @@
+{"root":["./src/App.tsx","./src/main.tsx","./src/vite-env.d.ts","./src/components/AuthPanel.tsx","./src/components/DiagnosePanel.tsx","./src/components/ReviewAndLibraryPanel.tsx","./src/lib/api.ts","./src/test/App.test.tsx","./src/test/setup.ts","./src/types/crop.ts"],"version":"5.9.3"}
