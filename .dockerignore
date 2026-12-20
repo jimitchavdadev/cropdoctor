@@ -1,0 +1,11 @@
+.git
+.venv
+node_modules
+__pycache__
+.pytest_cache
+dist
+mlruns
+minio_data
+.env
+*.db
+*.sqlite3

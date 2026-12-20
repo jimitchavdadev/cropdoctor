@@ -1,0 +1,14 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+cov_annotate/
+node_modules/
+dist/
+mlruns/
+minio_data/
+.env
+*.db
+*.sqlite3
+.DS_Store
