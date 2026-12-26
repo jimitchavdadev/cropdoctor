@@ -1,4 +1,4 @@
-import { chromium } from "/home/zoro/Roger/Projects/All-Stack/Agriculture/harvestpredict/frontend/node_modules/playwright/index.mjs";
+import { chromium } from 'playwright';
 import fs from "node:fs";
 
 const executablePath = process.env.PLAYWRIGHT_CHROMIUM_PATH || "/usr/bin/chromium";
