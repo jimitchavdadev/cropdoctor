@@ -27,6 +27,7 @@ export function ReviewAndLibraryPanel({
   const [search, setSearch] = useState("");
   const [overrideLabel, setOverrideLabel] = useState<Record<number, string>>({});
   const [expertNotes, setExpertNotes] = useState<Record<number, string>>({});
+  const [busyId, setBusyId] = useState<number | null>(null);
   const [error, setError] = useState("");
 
   const filtered = treatments.filter(
@@ -35,18 +36,17 @@ export function ReviewAndLibraryPanel({
       t.active_ingredient.toLowerCase().includes(search.toLowerCase())
   );
 
-  async function handleReview(obs: Observation, status: "confirmed" | "overridden") {
+  async function handleReview(obs: Observation, status: "confirmed" | "overridden" | "inconclusive") {
     setError("");
+    setBusyId(obs.id);
     try {
-      await submitReview(
-        obs.id,
-        status,
-        status === "overridden" ? overrideLabel[obs.id] || "Early Blight" : obs.predicted_label,
-        expertNotes[obs.id] || "Reviewed by agronomist"
-      );
+      const chosenLabel = status === "overridden" ? (overrideLabel[obs.id] ?? obs.predicted_label) : obs.predicted_label;
+      await submitReview(obs.id, status, chosenLabel, (expertNotes[obs.id] ?? "").trim() || "Reviewed by agronomist");
       onUpdated();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Review failed");
+    } finally {
+      setBusyId(null);
     }
   }
 
@@ -60,9 +60,14 @@ export function ReviewAndLibraryPanel({
             Total scans: <strong>{trends.total_observations}</strong> | Pending expert review:{" "}
             <strong>{trends.pending_expert_review}</strong>
           </p>
-          <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+          <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", marginBottom: "0.5rem" }}>
             {Object.entries(trends.disease_distribution).map(([name, count]) => (
               <span key={name} className="badge">{name}: {count}</span>
+            ))}
+          </div>
+          <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+            {Object.entries(trends.crop_summary).map(([crop, info]) => (
+              <span key={crop} className="muted" style={{ fontSize: "0.85rem" }}>{crop}: {info.count} scan(s), avg severity {info.avg_severity_pct}%</span>
             ))}
           </div>
         </section>
@@ -71,6 +76,7 @@ export function ReviewAndLibraryPanel({
       <div className="two-col">
         <section className="card">
           <h2 style={{ marginTop: 0 }}>Expert Review Queue</h2>
+          {observations.length === 0 ? <p className="muted">No observations recorded yet.</p> : null}
           {observations.map((obs) => (
             <div key={obs.id} style={{ borderBottom: "1px solid var(--border)", paddingBottom: "0.75rem", marginBottom: "0.75rem" }}>
               <div style={{ display: "flex", justifyContent: "space-between" }}>
@@ -82,21 +88,14 @@ export function ReviewAndLibraryPanel({
               </div>
               {user.role === "agronomist" || user.role === "admin" ? (
                 <div style={{ display: "grid", gap: "0.4rem", marginTop: "0.5rem" }}>
-                  <select
-                    aria-label={`Override label for observation ${obs.id}`}
-                    value={overrideLabel[obs.id] || obs.predicted_label}
-                    onChange={(e) => setOverrideLabel({ ...overrideLabel, [obs.id]: e.target.value })}
-                  >
+                  <select aria-label={`Override label for observation ${obs.id}`} value={overrideLabel[obs.id] ?? obs.predicted_label} onChange={(e) => setOverrideLabel({ ...overrideLabel, [obs.id]: e.target.value })}>
                     {LABELS.map((l) => <option key={l} value={l}>{l}</option>)}
                   </select>
-                  <input
-                    placeholder="Agronomist review notes"
-                    value={expertNotes[obs.id] || ""}
-                    onChange={(e) => setExpertNotes({ ...expertNotes, [obs.id]: e.target.value })}
-                  />
-                  <div style={{ display: "flex", gap: "0.4rem" }}>
-                    <button type="button" className="btn" onClick={() => handleReview(obs, "confirmed")}>Confirm</button>
-                    <button type="button" className="btn btn-secondary" onClick={() => handleReview(obs, "overridden")}>Override</button>
+                  <input placeholder="Agronomist review notes" value={expertNotes[obs.id] ?? ""} onChange={(e) => setExpertNotes({ ...expertNotes, [obs.id]: e.target.value })} />
+                  <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
+                    <button type="button" className="btn" disabled={busyId === obs.id} onClick={() => handleReview(obs, "confirmed")}>Confirm</button>
+                    <button type="button" className="btn btn-secondary" disabled={busyId === obs.id} onClick={() => handleReview(obs, "overridden")}>Override</button>
+                    <button type="button" className="btn btn-secondary" disabled={busyId === obs.id} onClick={() => handleReview(obs, "inconclusive")}>Inconclusive</button>
                   </div>
                 </div>
               ) : null}
@@ -106,7 +105,8 @@ export function ReviewAndLibraryPanel({
 
         <section className="card">
           <h2 style={{ marginTop: 0 }}>Treatment Reference Library</h2>
-          <input placeholder="Filter by disease or active ingredient..." value={search} onChange={(e) => setSearch(e.target.value)} style={{ marginBottom: "0.75rem" }} />
+          <input aria-label="Filter treatments" placeholder="Filter by disease or active ingredient..." value={search} onChange={(e) => setSearch(e.target.value)} style={{ marginBottom: "0.75rem" }} />
+          {filtered.length === 0 ? <p className="muted">No matching treatment guides found.</p> : null}
           <div style={{ display: "grid", gap: "0.65rem" }}>
             {filtered.map((t) => (
               <article key={t.id} className="card">

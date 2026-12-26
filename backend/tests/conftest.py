@@ -57,7 +57,14 @@ async def db_session() -> AsyncGenerator[AsyncSession, None]:
 
 
 @pytest_asyncio.fixture
-async def client(db_session: AsyncSession) -> AsyncGenerator[AsyncClient, None]:
+async def client(
+    db_session: AsyncSession, tmp_path, monkeypatch
+) -> AsyncGenerator[AsyncClient, None]:
+    from app.api.v1.endpoints import diagnostics
+
+    monkeypatch.setattr(diagnostics.storage, "local_root", tmp_path / "minio")
+    monkeypatch.setenv("MLFLOW_TRACKING_URI", f"file:{tmp_path / 'mlruns'}")
+
     async def override_get_db() -> AsyncGenerator[AsyncSession, None]:
         yield db_session
 

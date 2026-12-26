@@ -53,9 +53,15 @@ def upgrade() -> None:
         sa.Column("reviewed_by_id", sa.Integer(), sa.ForeignKey("users.id"), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
     )
+    op.create_index("ix_crop_observations_grower_id", "crop_observations", ["grower_id"])
+    op.create_index(
+        "ix_crop_observations_predicted_label", "crop_observations", ["predicted_label"]
+    )
 
 
 def downgrade() -> None:
+    op.drop_index("ix_crop_observations_predicted_label", table_name="crop_observations")
+    op.drop_index("ix_crop_observations_grower_id", table_name="crop_observations")
     op.drop_table("crop_observations")
     op.drop_table("treatments")
     op.drop_table("users")

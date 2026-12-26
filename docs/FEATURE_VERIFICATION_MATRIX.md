@@ -1,0 +1,8 @@
+# Feature Verification Matrix — CropDoctor
+
+| Feature | Requirement | UI | Backend | Database | Tests | Verification | Result | Evidence | Remediation |
+|---|---|---|---|---|---|---|---|---|---|
+| Auth & RBAC | Secure registration (`grower` only), active-user login, JWT `/auth/me` | `AuthPanel.tsx` | `auth.py` | PostgreSQL `users` | `test_diagnostics.py` | `pytest` + E2E | Pass | Public `role="admin"` downgraded to `grower` | Removed `role` from `UserCreate`, checked `is_active` |
+| Leaf diagnosis & overlay | Upload PNG/JPEG/WebP, segment lesions, classify, render overlay | `DiagnosePanel.tsx` | `POST /diagnose`, `GET /observations/{id}/overlay` | `crop_observations` + local/MinIO store | `test_diagnostics.py`, `e2e-verify.mjs` | `pytest` + live E2E | Pass | Overlay `<img>` rendered via `fetchOverlayBlobUrl` | Calibrated `CropHealthNet`, preserved extensions, `to_thread` |
+| Expert review & IDOR guard | Agronomist/admin review (`confirmed`/`overridden`/`inconclusive`); grower isolation | `ReviewAndLibraryPanel.tsx` | `PATCH /observations/{id}/review`, `GET /observations` | `crop_observations` | `test_diagnostics.py`, `e2e-verify.mjs` | `pytest` + live E2E | Pass | Cross-grower overlay `403`; override bug fixed | Added grower scoping, `DISEASE_CLASSES` check, UI fix |
+| Treatments & trends | Filter treatments & compute per-crop/disease trends | `ReviewAndLibraryPanel.tsx` | `GET /treatments`, `GET /trends` | `treatments`, `crop_observations` | `test_diagnostics.py`, `App.test.tsx` | `pytest` + `vitest` | Pass | `crop_summary` & `disease_distribution` rendered | Scoped `/trends` for growers, rendered `crop_summary` |

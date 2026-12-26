@@ -1,3 +1,4 @@
+import asyncio
 import uuid
 
 from fastapi import (
@@ -16,46 +17,53 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies import get_current_user, require_roles
 from app.core.database import get_db
-from app.ml.classifier import analyze_crop_image
+from app.ml.classifier import DISEASE_CLASSES, analyze_crop_image
 from app.models.domain import CropObservation, TreatmentGuide, User
 from app.schemas.domain import ExpertReviewUpdate, ObservationRead, TreatmentRead
 from app.services.storage_service import ObjectStorageService
 
 router = APIRouter(tags=["diagnostics", "treatments", "trends"])
 storage = ObjectStorageService()
-ALLOWED_TYPES = {"image/png", "image/jpeg", "image/webp"}
+ALLOWED_TYPES = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}
 
 
 @router.post("/diagnose", response_model=ObservationRead, status_code=status.HTTP_201_CREATED)
 async def diagnose_image(
-    crop_name: str = Form(...),
-    field_label: str = Form(...),
-    symptom_notes: str = Form(default=""),
+    crop_name: str = Form(..., min_length=1, max_length=80),
+    field_label: str = Form(..., min_length=1, max_length=100),
+    symptom_notes: str = Form(default="", max_length=1000),
     image: UploadFile = File(...),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> CropObservation:
-    if image.content_type and image.content_type not in ALLOWED_TYPES:
-        raise HTTPException(status_code=415, detail="Unsupported image format")
+    ext = ALLOWED_TYPES.get(image.content_type or "")
+    if not ext:
+        raise HTTPException(
+            status_code=415, detail="Unsupported image format; use PNG, JPEG, or WebP"
+        )
 
     raw = await image.read()
     if not raw or len(raw) > 10 * 1024 * 1024:
         raise HTTPException(status_code=422, detail="Image must be non-empty and <= 10 MB")
 
     try:
-        result = analyze_crop_image(raw, crop_name=crop_name)
+        result = await asyncio.to_thread(analyze_crop_image, raw, crop_name)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     uid = uuid.uuid4().hex
-    raw_key = storage.put_bytes(f"raw/{uid}.png", raw, image.content_type or "image/png")
-    overlay_key = storage.put_bytes(f"overlay/{uid}.png", result.overlay_png, "image/png")
+    raw_key = await asyncio.to_thread(
+        storage.put_bytes, f"raw/{uid}.{ext}", raw, image.content_type or "image/png"
+    )
+    overlay_key = await asyncio.to_thread(
+        storage.put_bytes, f"overlay/{uid}.png", result.overlay_png, "image/png"
+    )
 
     obs = CropObservation(
         grower_id=current_user.id,
-        crop_name=crop_name,
-        field_label=field_label,
-        symptom_notes=symptom_notes,
+        crop_name=crop_name.strip(),
+        field_label=field_label.strip(),
+        symptom_notes=symptom_notes.strip(),
         image_object_key=raw_key,
         overlay_object_key=overlay_key,
         predicted_label=result.predicted_label,
@@ -76,11 +84,13 @@ async def list_observations(
     crop_name: str | None = Query(default=None),
     review_status: str | None = Query(default=None),
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
 ) -> list[CropObservation]:
     stmt = select(CropObservation).order_by(
         CropObservation.created_at.desc(), CropObservation.id.desc()
     )
+    if current_user.role == "grower":
+        stmt = stmt.where(CropObservation.grower_id == current_user.id)
     if crop_name:
         stmt = stmt.where(CropObservation.crop_name == crop_name)
     if review_status:
@@ -92,12 +102,16 @@ async def list_observations(
 async def get_overlay_image(
     obs_id: int,
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
 ) -> Response:
     obs = await db.get(CropObservation, obs_id)
     if not obs:
         raise HTTPException(status_code=404, detail="Observation not found")
-    data = storage.get_bytes(obs.overlay_object_key)
+    if current_user.role == "grower" and obs.grower_id != current_user.id:
+        raise HTTPException(
+            status_code=403, detail="Insufficient permissions to view this observation"
+        )
+    data = await asyncio.to_thread(storage.get_bytes, obs.overlay_object_key)
     if not data:
         raise HTTPException(status_code=404, detail="Overlay image not found")
     return Response(content=data, media_type="image/png")
@@ -115,6 +129,10 @@ async def expert_review(
         raise HTTPException(status_code=404, detail="Observation not found")
     if payload.review_status == "overridden" and not payload.expert_label:
         raise HTTPException(status_code=422, detail="expert_label is required when overriding")
+    if payload.expert_label and payload.expert_label not in DISEASE_CLASSES:
+        raise HTTPException(
+            status_code=422, detail="expert_label must be a recognized disease class"
+        )
 
     obs.review_status = payload.review_status
     obs.expert_label = payload.expert_label or obs.predicted_label
@@ -140,9 +158,12 @@ async def list_treatments(
 @router.get("/trends")
 async def disease_trends(
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
 ) -> dict:
-    rows = (await db.scalars(select(CropObservation).order_by(CropObservation.created_at))).all()
+    stmt = select(CropObservation).order_by(CropObservation.created_at)
+    if current_user.role == "grower":
+        stmt = stmt.where(CropObservation.grower_id == current_user.id)
+    rows = (await db.scalars(stmt)).all()
     by_label: dict[str, int] = {}
     by_crop: dict[str, dict[str, float | int]] = {}
     for row in rows:
@@ -155,8 +176,7 @@ async def disease_trends(
         bucket = by_crop.setdefault(row.crop_name, {"count": 0, "avg_severity_pct": 0.0})
         prev_cnt = int(bucket["count"])
         bucket["avg_severity_pct"] = round(
-            ((float(bucket["avg_severity_pct"]) * prev_cnt) + row.severity_pct) / (prev_cnt + 1),
-            2,
+            ((float(bucket["avg_severity_pct"]) * prev_cnt) + row.severity_pct) / (prev_cnt + 1), 2
         )
         bucket["count"] = prev_cnt + 1
 
