@@ -26,7 +26,7 @@ async def register(payload: UserCreate, db: AsyncSession = Depends(get_db)) -> U
         email=payload.email,
         full_name=payload.full_name,
         password_hash=hash_password(payload.password),
-        role=payload.role,
+        role="grower",
     )
     db.add(user)
     await db.commit()
@@ -40,7 +40,11 @@ async def login(
     db: AsyncSession = Depends(get_db),
 ) -> TokenResponse:
     user = await db.scalar(select(User).where(User.email == form_data.username))
-    if not user or not verify_password(form_data.password, user.password_hash):
+    if (
+        not user
+        or not user.is_active
+        or not verify_password(form_data.password, user.password_hash)
+    ):
         raise HTTPException(status_code=401, detail="Invalid credentials")
     token = create_access_token(subject=str(user.id), role=user.role)
     return TokenResponse(access_token=token, user=UserRead.model_validate(user))

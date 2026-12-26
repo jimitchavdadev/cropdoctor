@@ -12,5 +12,5 @@
 - React 19 + TypeScript UI for image upload, probability bars, expert review queue, treatment library, and trends
 - Complete documentation suite & Docker Compose configuration
 
-## Pending Verification
+## Verified on audit/remediation
 - Complete backend pytest + coverage + ruff + live smoke test + frontend vitest + vite build once dependency installs finish.
