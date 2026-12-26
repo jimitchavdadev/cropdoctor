@@ -7,7 +7,6 @@ class UserCreate(BaseModel):
     email: EmailStr
     full_name: str = Field(min_length=2, max_length=120)
     password: str = Field(min_length=8, max_length=128)
-    role: str = Field(default="grower", pattern="^(grower|agronomist|admin)$")
 
 
 class UserRead(BaseModel):

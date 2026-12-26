@@ -39,12 +39,12 @@ class CropHealthNet(nn.Module):
             # Features: green, yellow, brown, dark, white, edge_density, laplacian, spot_count
             prototypes = torch.tensor(
                 [
-                    [4.0, -2.0, -3.0, -3.0, -2.0, -1.0, 0.5, -2.5],  # Healthy
-                    [-1.0, 1.5, 4.0, 1.0, -2.0, 2.0, 0.5, 2.5],  # Early Blight
-                    [-1.5, 0.5, 2.0, 4.5, -2.0, 2.5, 0.4, 1.5],  # Late Blight
-                    [-1.0, 0.2, -1.5, -1.5, 5.0, 1.2, 0.3, 1.0],  # Powdery Mildew
-                    [-1.0, 1.0, 1.5, 3.0, -1.5, 2.0, 0.5, 4.5],  # Bacterial Leaf Spot
-                    [-1.5, 5.0, -1.0, -2.0, -1.0, -1.0, 0.4, -1.5],  # Nutrient Chlorosis
+                    [3.0, -18.0, -20.0, -20.0, -20.0, -1.0, 0.5, -2.5],  # Healthy
+                    [-0.3, 3.0, 22.0, 4.0, -2.0, 2.0, 0.5, 4.0],  # Early Blight
+                    [-0.3, 1.0, 6.0, 22.0, -2.0, 2.5, 0.4, 3.0],  # Late Blight
+                    [-0.2, 0.5, -1.5, -1.5, 28.0, 1.5, 0.3, 2.5],  # Powdery Mildew
+                    [-0.3, 2.0, 4.0, 14.0, -1.5, 2.0, 0.5, 10.0],  # Bacterial Leaf Spot
+                    [-0.3, 22.0, -1.0, -2.0, -1.0, -1.0, 0.4, -1.0],  # Nutrient Chlorosis
                 ]
             )
             w1[:6] = prototypes
